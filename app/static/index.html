@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STALZONE Auction Bot — RU</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #f59e0b;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #eab308;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand { font-size: 18px; font-weight: 700; color: var(--accent); letter-spacing: 0.5px; }
+    .status-pill {
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #21262d;
+      border: 1px solid var(--border);
+    }
+    .status-pill.running { background: rgba(34,197,94,0.15); color: var(--green); border-color: var(--green); }
+    nav {
+      display: flex;
+      gap: 8px;
+      padding: 12px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    nav button {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    nav button.active {
+      background: #21262d;
+      color: var(--text);
+      border-color: var(--border);
+    }
+    main { max-width: 1200px; margin: 24px auto; padding: 0 24px; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .card-label { font-size: 12px; color: var(--muted); text-transform: uppercase; }
+    .card-value { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .actions { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+    .btn {
+      padding: 9px 18px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #21262d;
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .btn-primary { background: var(--accent); color: #000; border-color: var(--accent); }
+    .btn-green { background: var(--green); color: #000; border-color: var(--green); }
+    .btn-red { background: var(--red); color: #fff; border-color: var(--red); }
+    table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: 14px; }
+    th { color: var(--muted); font-weight: 600; background: #1c2128; }
+    .badge { padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+    .badge.PROFITABLE { background: rgba(34,197,94,0.18); color: var(--green); }
+    .badge.BORDERLINE { background: rgba(234,179,8,0.18); color: var(--yellow); }
+    .badge.OVERPRICED { background: rgba(139,148,158,0.15); color: var(--muted); }
+    .badge.UNKNOWN, .badge.NO_LOTS { background: rgba(139,148,158,0.1); color: var(--muted); }
+    .logs {
+      background: #090c10;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      height: 320px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+    }
+    .log-row { margin-bottom: 6px; }
+    .log-SUCCESS { color: var(--green); }
+    .log-ERROR { color: var(--red); }
+    .log-INFO { color: var(--muted); }
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">STALZONE AUCTION BOT · RU</div>
+    <div id="bot-status-pill" class="status-pill">ОСТАНОВЛЕН</div>
+  </header>
+
+  <nav>
+    <button class="active" onclick="switchTab('dashboard', this)">Дашборд</button>
+    <button onclick="switchTab('watchlist', this)">Сканер и Watchlist</button>
+    <button onclick="switchTab('portfolio', this)">Портфель</button>
+    <button onclick="switchTab('settings', this)">Настройки</button>
+  </nav>
+
+  <main>
+    <!-- ДАШБОРД -->
+    <section id="tab-dashboard" class="tab active">
+      <div class="actions">
+        <button id="toggle-btn" class="btn btn-green" onclick="toggleBot()">▶ Запустить бота</button>
+        <button class="btn btn-primary" onclick="scanNow()">🔍 Сканировать сейчас</button>
+      </div>
+      <div class="grid">
+        <div class="card">
+          <div class="card-label">Бюджет</div>
+          <div id="kpi-budget" class="card-value">0 ₽</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Предметов в Watchlist</div>
+          <div id="kpi-watchlist" class="card-value">0</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Выгодных лотов</div>
+          <div id="kpi-profitable" class="card-value" style="color: var(--green)">0</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Сделок в портфеле</div>
+          <div id="kpi-portfolio" class="card-value">0</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-label" style="margin-bottom: 10px;">Живой лог событий</div>
+        <div id="logs-box" class="logs"></div>
+      </div>
+    </section>
+
+    <!-- WATCHLIST -->
+    <section id="tab-watchlist" class="tab">
+      <div class="actions">
+        <button id="scan-api-btn" class="btn btn-primary" onclick="scanNow(this)">🔄 Обновить все предметы из API</button>
+      </div>
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="card-label" style="margin-bottom: 12px;">Добавить предмет</div>
+        <div class="form-row">
+          <div><label>Item ID (из базы EXBO)</label><input id="w-id" placeholder="например 96mj0" /></div>
+          <div><label>Название</label><input id="w-name" placeholder="ПП-91 «Кедр»" /></div>
+          <div><label>Целевая маржа (%)</label><input id="w-margin" type="number" value="12" /></div>
+          <div><label>Макс. лимит покупки (₽)</label><input id="w-limit" type="number" value="3000000" /></div>
+        </div>
+        <button class="btn btn-primary" onclick="addWatchlist()">+ Добавить в Watchlist</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Предмет</th>
+            <th>Мин. лот</th>
+            <th>Честная цена</th>
+            <th>Макс. покупка</th>
+            <th>Профит (после 5%)</th>
+            <th>ROI</th>
+            <th>Ликвидность</th>
+            <th>Статус</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="watchlist-body"></tbody>
+      </table>
+    </section>
+
+    <!-- ПОРТФЕЛЬ -->
+    <section id="tab-portfolio" class="tab">
+      <table>
+        <thead>
+          <tr>
+            <th>Дата</th>
+            <th>Предмет</th>
+            <th>Цена покупки</th>
+            <th>Цель продажи</th>
+            <th>Статус</th>
+          </tr>
+        </thead>
+        <tbody id="portfolio-body"></tbody>
+      </table>
+    </section>
+
+    <!-- НАСТРОЙКИ -->
+    <section id="tab-settings" class="tab">
+      <div class="card">
+        <div class="form-row">
+          <div><label>API Токен EXBO (eapi.stalcraft.net)</label><input id="s-token" type="password" placeholder="Bearer token..." /></div>
+          <div>
+            <label>Режим API</label>
+            <select id="s-demo">
+              <option value="true">Демо / Симуляция (без токена)</option>
+              <option value="false">Production API (eapi.stalcraft.net)</option>
+            </select>
+          </div>
+          <div>
+            <label>Режим торговли</label>
+            <select id="s-dry">
+              <option value="true">Dry-Run (только сигналы и расчёт)</option>
+              <option value="false">Авто-покупка (требует Слой Б)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div><label>Общий бюджет (₽)</label><input id="s-budget" type="number" /></div>
+          <div><label>Макс. % на одну сделку</label><input id="s-dealpct" type="number" /></div>
+          <div><label>Интервал сканирования (сек)</label><input id="s-interval" type="number" /></div>
+        </div>
+        <button class="btn btn-primary" onclick="saveSettings()">💾 Сохранить настройки</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const fmt = (n) => Number(n || 0).toLocaleString('ru-RU') + ' ₽';
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    async function loadState() {
+      const res = await fetch('/api/state');
+      const data = await res.json();
+      const s = data.settings;
+
+      const running = s.bot_running === 'true';
+      const pill = document.getElementById('bot-status-pill');
+      pill.textContent = running ? 'РАБОТАЕТ' : 'ОСТАНОВЛЕН';
+      pill.className = 'status-pill' + (running ? ' running' : '');
+
+      const tbtn = document.getElementById('toggle-btn');
+      tbtn.textContent = running ? '⏸ Остановить бота' : '▶ Запустить бота';
+      tbtn.className = 'btn ' + (running ? 'btn-red' : 'btn-green');
+
+      document.getElementById('kpi-budget').textContent = fmt(s.total_budget);
+      document.getElementById('kpi-watchlist').textContent = data.watchlist.length;
+      document.getElementById('kpi-profitable').textContent = data.watchlist.filter(i => i.status === 'PROFITABLE').length;
+      document.getElementById('kpi-portfolio').textContent = data.portfolio.length;
+
+      document.getElementById('logs-box').innerHTML = data.logs.map(l =>
+        `<div class="log-row log-${l.level}">[${l.created_at}] ${l.message}</div>`
+      ).join('');
+
+      document.getElementById('watchlist-body').innerHTML = data.watchlist.map(w => {
+        const profitColor = w.expected_profit > 0 ? 'var(--green)' : 'var(--muted)';
+        return `
+        <tr>
+          <td><strong>${w.name}</strong> <span style="color:var(--muted)">(${w.item_id})</span></td>
+          <td>${fmt(w.min_lot_price)} <span style="color:var(--muted);font-size:12px">(${w.active_lots_count || 0} лот.)</span></td>
+          <td>${fmt(w.fair_price)}</td>
+          <td>${fmt(w.max_buy_price)}</td>
+          <td style="color:${profitColor};font-weight:600">${w.expected_profit > 0 ? '+' : ''}${fmt(w.expected_profit)}</td>
+          <td style="color:${profitColor};font-weight:600">${w.roi_pct || 0}%</td>
+          <td>${w.sales_per_day} / день</td>
+          <td><span class="badge ${w.status}">${w.status}</span></td>
+          <td><button class="btn" onclick="delWatchlist('${w.item_id}')">✕</button></td>
+        </tr>
+      `}).join('');
+
+      document.getElementById('portfolio-body').innerHTML = data.portfolio.map(p => `
+        <tr>
+          <td>${p.created_at}</td>
+          <td>${p.item_name}</td>
+          <td>${fmt(p.buy_price)}</td>
+          <td>${fmt(p.target_sell_price)}</td>
+          <td><span class="badge PROFITABLE">${p.status}</span></td>
+        </tr>
+      `).join('');
+
+      if (!document.activeElement || document.activeElement.tagName !== 'INPUT') {
+        document.getElementById('s-token').value = s.api_token || '';
+        document.getElementById('s-demo').value = s.use_demo || 'true';
+        document.getElementById('s-dry').value = s.dry_run || 'true';
+        document.getElementById('s-budget').value = s.total_budget || 10000000;
+        document.getElementById('s-dealpct').value = s.max_deal_pct || 30;
+        document.getElementById('s-interval').value = s.scan_interval_sec || 30;
+      }
+    }
+
+    async function toggleBot() {
+      await fetch('/api/bot/toggle', { method: 'POST' });
+      loadState();
+    }
+
+    async function scanNow(btn) {
+      const orig = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Запрос в API...'; }
+      try {
+        await fetch('/api/scan-now', { method: 'POST' });
+        await loadState();
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = orig; }
+      }
+    }
+
+    async function addWatchlist() {
+      await fetch('/api/watchlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          item_id: document.getElementById('w-id').value,
+          name: document.getElementById('w-name').value,
+          target_margin_pct: Number(document.getElementById('w-margin').value),
+          max_buy_limit: Number(document.getElementById('w-limit').value)
+        })
+      });
+      document.getElementById('w-id').value = '';
+      document.getElementById('w-name').value = '';
+      loadState();
+    }
+
+    async function delWatchlist(id) {
+      await fetch('/api/watchlist/' + id, { method: 'DELETE' });
+      loadState();
+    }
+
+    async function saveSettings() {
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          api_token: document.getElementById('s-token').value,
+          use_demo: document.getElementById('s-demo').value === 'true',
+          dry_run: document.getElementById('s-dry').value === 'true',
+          total_budget: Number(document.getElementById('s-budget').value),
+          max_deal_pct: Number(document.getElementById('s-dealpct').value),
+          scan_interval_sec: Number(document.getElementById('s-interval').value)
+        })
+      });
+      loadState();
+    }
+
+    loadState();
+    setInterval(loadState, 5000);
+  </script>
+</body>
+</html>
