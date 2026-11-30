@@ -220,13 +220,23 @@
     <!-- НАСТРОЙКИ -->
     <section id="tab-settings" class="tab">
       <div class="card">
+        <div class="card-label" style="margin-bottom: 12px;">Stalzone API (EXBO OAuth 2.0)</div>
         <div class="form-row">
-          <div><label>API Токен EXBO (eapi.stalcraft.net)</label><input id="s-token" type="password" placeholder="Bearer token..." /></div>
           <div>
             <label>Режим API</label>
             <select id="s-demo">
-              <option value="true">Демо / Симуляция (без токена)</option>
-              <option value="false">Production API (eapi.stalcraft.net)</option>
+              <option value="true">Демо API (dapi.stalzone.com) — публичные токены</option>
+              <option value="false">Production API (eapi.stalzone.com)</option>
+            </select>
+          </div>
+          <div>
+            <label>Регион</label>
+            <select id="s-region">
+              <option value="RU">RU — Россия</option>
+              <option value="EU">EU — Европа</option>
+              <option value="NA">NA — Северная Америка</option>
+              <option value="SEA">SEA — Юго-Восточная Азия</option>
+              <option value="NEA">NEA — Северо-Восточная Азия</option>
             </select>
           </div>
           <div>
@@ -238,11 +248,32 @@
           </div>
         </div>
         <div class="form-row">
+          <div><label>App Access Token (Bearer, для аукциона)</label><input id="s-token" type="password" placeholder="Пусто = публичный демо-токен" /></div>
+          <div><label>User Access Token (для персонажей и т.д.)</label><input id="s-usertoken" type="password" placeholder="Пусто = публичный демо-токен" /></div>
+        </div>
+        <div class="form-row">
+          <div><label>Client-Id (альтернатива токену)</label><input id="s-clientid" type="text" placeholder="Пусто = демо Client-Id: 1" /></div>
+          <div><label>Client-Secret</label><input id="s-clientsecret" type="password" placeholder="Пусто = демо-секрет" /></div>
+        </div>
+        <div class="form-row">
           <div><label>Общий бюджет (₽)</label><input id="s-budget" type="number" /></div>
           <div><label>Макс. % на одну сделку</label><input id="s-dealpct" type="number" /></div>
           <div><label>Интервал сканирования (сек)</label><input id="s-interval" type="number" /></div>
         </div>
-        <button class="btn btn-primary" onclick="saveSettings()">💾 Сохранить настройки</button>
+        <div class="actions">
+          <button class="btn btn-primary" onclick="saveSettings()">💾 Сохранить настройки</button>
+          <button class="btn" onclick="testConnection(this)">🔌 Проверить соединение с API</button>
+        </div>
+        <div id="conn-result" style="font-size:13px;color:var(--muted);margin-top:8px;"></div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <div class="card-label" style="margin-bottom: 8px;">Как получить доступ к Production API</div>
+        <div style="font-size:13px;color:var(--muted);line-height:1.6;">
+          1. Зарегистрируйте приложение на <span style="color:var(--text)">eapi.stalzone.com/registration.html</span> и дождитесь одобрения.<br>
+          2. Получите <strong>App Token</strong> (client_credentials) или <strong>User Token</strong> (authorization_code) через <span style="color:var(--text)">exbo.net/oauth</span>.<br>
+          3. Вставьте токен (или Client-Id + Client-Secret) выше и переключите режим на Production.<br>
+          4. Демо-режим работает из коробки на публичных токенах EXBO — регистрация не нужна.
+        </div>
       </div>
     </section>
   </main>
@@ -308,7 +339,11 @@
 
       if (!document.activeElement || document.activeElement.tagName !== 'INPUT') {
         document.getElementById('s-token').value = s.api_token || '';
+        document.getElementById('s-usertoken').value = s.user_token || '';
+        document.getElementById('s-clientid').value = s.client_id || '';
+        document.getElementById('s-clientsecret').value = s.client_secret || '';
         document.getElementById('s-demo').value = s.use_demo || 'true';
+        document.getElementById('s-region').value = (s.region || 'RU').toUpperCase();
         document.getElementById('s-dry').value = s.dry_run || 'true';
         document.getElementById('s-budget').value = s.total_budget || 10000000;
         document.getElementById('s-dealpct').value = s.max_deal_pct || 30;
@@ -359,6 +394,10 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           api_token: document.getElementById('s-token').value,
+          user_token: document.getElementById('s-usertoken').value,
+          client_id: document.getElementById('s-clientid').value,
+          client_secret: document.getElementById('s-clientsecret').value,
+          region: document.getElementById('s-region').value,
           use_demo: document.getElementById('s-demo').value === 'true',
           dry_run: document.getElementById('s-dry').value === 'true',
           total_budget: Number(document.getElementById('s-budget').value),
@@ -367,6 +406,24 @@
         })
       });
       loadState();
+    }
+
+    async function testConnection(btn) {
+      const orig = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Проверка...'; }
+      const box = document.getElementById('conn-result');
+      try {
+        const res = await fetch('/api/test-connection');
+        const data = await res.json();
+        const ok = data.ok;
+        box.innerHTML = ok
+          ? `✅ <span style="color:var(--green)">Соединение установлено</span> · ${data.base_url} · регион ${data.region} · Регионов: ${data.regions_count} · Rate-limit: ${JSON.stringify(data.rate_limit || {})}`
+          : `⚠️ <span style="color:var(--yellow)">API недоступен</span> · ${data.base_url} · Источник: ${data.source} · Ошибка: ${data.error || '—'}. Проверьте интернет и токены.`;
+      } catch (e) {
+        box.textContent = 'Ошибка проверки: ' + e.message;
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = orig; }
+      }
     }
 
     loadState();

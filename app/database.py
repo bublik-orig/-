@@ -76,10 +76,39 @@ def init_db():
                 created_at TEXT NOT NULL
             )
         """)
+        # Кэш истории продаж (SPEC 2.3): item_id, price (за 1 шт.), amount, recorded_at
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS price_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_id TEXT NOT NULL,
+                region TEXT NOT NULL DEFAULT 'RU',
+                price INTEGER NOT NULL,
+                amount INTEGER NOT NULL DEFAULT 1,
+                recorded_at TEXT NOT NULL
+            )
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_price_history_item ON price_history(item_id, recorded_at)")
+        # Последний срез активных лотов с рассчитанным профитом
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS active_lots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_id TEXT NOT NULL,
+                region TEXT NOT NULL DEFAULT 'RU',
+                amount INTEGER NOT NULL DEFAULT 1,
+                buyout_price INTEGER NOT NULL DEFAULT 0,
+                start_price INTEGER NOT NULL DEFAULT 0,
+                unit_price INTEGER NOT NULL DEFAULT 0,
+                recorded_at TEXT NOT NULL
+            )
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_active_lots_item ON active_lots(item_id, recorded_at)")
 
         defaults = {
             "region": DEFAULT_REGION,
             "api_token": "",
+            "client_id": "",
+            "client_secret": "",
+            "user_token": "",
             "use_demo": "true",
             "total_budget": "10000000",
             "max_deal_pct": "30",
@@ -186,6 +215,53 @@ def add_portfolio_entry(item_id: str, item_name: str, buy_price: int, target_sel
             """,
             (item_id, item_name, buy_price, target_sell_price, now),
         )
+
+
+def save_price_history(item_id: str, region: str, prices: List[int], amount: int = 1):
+    """Сохраняет срез истории продаж (цена за 1 шт.) в кэш."""
+    if not prices:
+        return
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with get_conn() as conn:
+        conn.executemany(
+            "INSERT INTO price_history (item_id, region, price, amount, recorded_at) VALUES (?, ?, ?, ?, ?)",
+            [(item_id, region, int(p), int(amount), now) for p in prices],
+        )
+        # Ограничиваем рост таблицы: храним последние 5000 записей на предмет
+        conn.execute(
+            "DELETE FROM price_history WHERE item_id = ? AND id NOT IN "
+            "(SELECT id FROM price_history WHERE item_id = ? ORDER BY id DESC LIMIT 5000)",
+            (item_id, item_id),
+        )
+
+
+def get_price_history(item_id: str, limit: int = 200) -> List[Dict[str, Any]]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM price_history WHERE item_id = ? ORDER BY id DESC LIMIT ?",
+            (item_id, limit),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def save_active_lots(item_id: str, region: str, lots: List[Dict[str, Any]]):
+    """Сохраняет последний срез активных лотов."""
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with get_conn() as conn:
+        conn.execute("DELETE FROM active_lots WHERE item_id = ? AND region = ?", (item_id, region))
+        rows = []
+        for lot in lots or []:
+            amount = int(lot.get("amount") or 1)
+            buyout = int(lot.get("buyoutPrice") or lot.get("startPrice") or 0)
+            start = int(lot.get("startPrice") or 0)
+            unit = int(buyout / amount) if amount > 0 else 0
+            rows.append((item_id, region, amount, buyout, start, unit, now))
+        if rows:
+            conn.executemany(
+                "INSERT INTO active_lots (item_id, region, amount, buyout_price, start_price, unit_price, recorded_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                rows,
+            )
 
 
 def get_portfolio() -> List[Dict[str, Any]]:
