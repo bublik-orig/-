@@ -3,316 +3,382 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>STALZONE Auction Bot — RU</title>
+  <title>STALZONE · Ручной флиппер аукциона</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23C66B3D'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23E8DCC7' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23E8DCC7'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Epilogue:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #0d1117;
-      --panel: #161b22;
-      --border: #30363d;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --accent: #f59e0b;
-      --green: #22c55e;
-      --red: #ef4444;
-      --yellow: #eab308;
+      --sage: #8B9D83;
+      --moss: #606C38;
+      --clay: #B08B6E;
+      --terracotta: #C66B3D;
+      --ochre: #C08E3A;
+      --sand: #E8DCC7;
+      --oat: #D4B895;
+      --ink: #33271F;
+      --muted: #6F5F50;
+      --good: #3F6B3A;
+      --warn: #8A5A13;
+      --bad: #8C3B2E;
+      --panel: rgba(232, 220, 199, 0.94);
+      --panel-strong: #E4D3B8;
+      --shadow: 0 18px 50px rgba(51, 39, 31, 0.28);
+      --ring: 0 0 0 3px rgba(198, 107, 61, 0.35);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { min-height: 100%; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
+      min-height: 100vh;
+      color: var(--ink);
+      font-family: "Epilogue", "Segoe UI", system-ui, sans-serif;
+      line-height: 1.45;
+      background:
+        radial-gradient(circle at 15% 8%, rgba(212, 184, 149, 0.55), transparent 28rem),
+        radial-gradient(circle at 82% 18%, rgba(139, 157, 131, 0.50), transparent 24rem),
+        radial-gradient(circle at 60% 92%, rgba(192, 142, 58, 0.35), transparent 30rem),
+        linear-gradient(135deg, #75845F 0%, var(--moss) 58%, #4D5730 100%);
+      overflow-x: hidden;
     }
-    header {
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      padding: 14px 24px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.035;
+      z-index: 20;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
     }
-    .brand { font-size: 18px; font-weight: 700; color: var(--accent); letter-spacing: 0.5px; }
+    :focus-visible { outline: none; box-shadow: var(--ring); border-radius: 12px; }
+    .shell { max-width: 1360px; margin: 0 auto; padding: 28px; }
+
+    .masthead {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 28px;
+      align-items: end;
+      padding: 18px 4px 22px;
+      color: var(--sand);
+    }
+    .eyebrow { font-size: 13px; font-weight: 700; color: #E9C996; letter-spacing: 0.04em; }
+    h1, .display { font-family: "Fraunces", Georgia, serif; font-weight: 700; letter-spacing: -0.035em; }
+    h1 { font-size: clamp(2.6rem, 6.4vw, 5.2rem); line-height: 0.94; max-width: 950px; }
+    .lede { max-width: 660px; margin-top: 18px; font-size: 16px; color: #F1E4CF; }
+    .mast-panel {
+      min-width: 250px;
+      padding: 18px 20px;
+      border: 1px solid rgba(232, 220, 199, 0.38);
+      border-radius: 26px;
+      background: rgba(51, 39, 31, 0.36);
+      backdrop-filter: blur(10px);
+    }
+    .mast-panel small { display: block; color: #D9C7AC; font-size: 12px; margin-bottom: 6px; }
     .status-pill {
-      padding: 4px 12px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      background: #21262d;
-      border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 8px 14px; border-radius: 999px;
+      border: 1px solid rgba(232, 220, 199, 0.5);
+      color: var(--sand); font-weight: 700; font-size: 13px;
     }
-    .status-pill.running { background: rgba(34,197,94,0.15); color: var(--green); border-color: var(--green); }
-    nav {
-      display: flex;
-      gap: 8px;
-      padding: 12px 24px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
+    .status-pill::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #D9C7AC; }
+    .status-pill.running { border-color: #A9C08B; color: #EEF4DE; }
+    .status-pill.running::before { background: #A9C08B; box-shadow: 0 0 14px rgba(169,192,139,.9); }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 230px minmax(0, 1fr);
+      gap: 22px;
+      align-items: start;
     }
-    nav button {
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--muted);
-      padding: 8px 16px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 14px;
-      font-weight: 500;
-    }
-    nav button.active {
-      background: #21262d;
-      color: var(--text);
-      border-color: var(--border);
-    }
-    main { max-width: 1200px; margin: 24px auto; padding: 0 24px; }
-    .tab { display: none; }
-    .tab.active { display: block; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 8px;
+
+    .rail {
+      position: sticky; top: 18px;
+      background: rgba(51, 39, 31, 0.42);
+      color: var(--sand);
+      border: 1px solid rgba(232, 220, 199, 0.28);
+      border-radius: 30px;
       padding: 16px;
+      backdrop-filter: blur(12px);
     }
-    .card-label { font-size: 12px; color: var(--muted); text-transform: uppercase; }
-    .card-value { font-size: 24px; font-weight: 700; margin-top: 4px; }
-    .actions { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+    .rail-title { font-size: 12px; color: #D9C7AC; margin: 4px 8px 12px; }
+    .nav-btn {
+      display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center;
+      width: 100%; border: 0; background: transparent; color: #E8DCC7;
+      padding: 12px 10px; border-radius: 20px; cursor: pointer;
+      font: 600 14px/1.2 "Epilogue", system-ui, sans-serif; text-align: left;
+      transition: background 180ms ease, transform 180ms ease;
+    }
+    .nav-btn:hover { background: rgba(232,220,199,.10); transform: translateX(3px); }
+    .nav-btn.active { background: var(--sand); color: var(--ink); }
+    .step-num {
+      width: 34px; height: 34px; border-radius: 50%;
+      display: grid; place-items: center;
+      border: 1px solid currentColor; font-size: 12px;
+    }
+    .nav-badge { min-width: 24px; text-align: center; padding: 2px 7px; border-radius: 999px; background: var(--terracotta); color: #fff7ea; font-size: 12px; }
+
+    .sheet {
+      background: linear-gradient(180deg, rgba(232,220,199,.97), rgba(212,184,149,.97));
+      border-radius: 32px;
+      box-shadow: var(--shadow);
+      padding: 24px;
+      min-height: 680px;
+      border: 1px solid rgba(232,220,199,.8);
+      position: relative;
+    }
+    .sheet::after {
+      content: ""; position: absolute; inset: 10px; pointer-events: none; border-radius: 24px;
+      border: 1px solid rgba(96,108,56,.18);
+    }
+    .tab { display: none; position: relative; z-index: 1; }
+    .tab.active { display: block; animation: rise 420ms ease both; }
+    @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+    .ledger-head {
+      display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: end;
+      border-bottom: 2px solid rgba(51,39,31,.22); padding-bottom: 18px; margin-bottom: 18px;
+    }
+    h2 { font-family: "Fraunces", Georgia, serif; font-size: clamp(1.7rem, 3vw, 2.6rem); line-height: 1.02; letter-spacing: -0.025em; }
+    .muted { color: var(--muted); }
+    .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+
     .btn {
-      padding: 9px 18px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: #21262d;
-      color: var(--text);
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 14px;
+      display: inline-flex; align-items: center; gap: 9px;
+      border: 1px solid rgba(51,39,31,.28);
+      background: #F0E3CD; color: var(--ink);
+      padding: 11px 16px; border-radius: 18px; cursor: pointer;
+      font: 700 14px/1 "Epilogue", system-ui, sans-serif;
+      transition: transform 160ms ease, filter 160ms ease, background 160ms ease;
     }
-    .btn-primary { background: var(--accent); color: #000; border-color: var(--accent); }
-    .btn-green { background: var(--green); color: #000; border-color: var(--green); }
-    .btn-red { background: var(--red); color: #fff; border-color: var(--red); }
-    table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: 14px; }
-    th { color: var(--muted); font-weight: 600; background: #1c2128; }
-    .badge { padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
-    .badge.PROFITABLE { background: rgba(34,197,94,0.18); color: var(--green); }
-    .badge.BORDERLINE { background: rgba(234,179,8,0.18); color: var(--yellow); }
-    .badge.OVERPRICED { background: rgba(139,148,158,0.15); color: var(--muted); }
-    .badge.UNKNOWN, .badge.NO_LOTS { background: rgba(139,148,158,0.1); color: var(--muted); }
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.02); }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: var(--terracotta); border-color: #A94F2C; color: #FFF4E2; }
+    .btn-green { background: var(--moss); border-color: #485029; color: #F2F5E7; }
+    .btn-red { background: var(--bad); border-color: #6E2D24; color: #FFF0E6; }
+    .btn-ghost { background: transparent; }
+    .btn[disabled] { opacity: .62; cursor: wait; }
+    .icon { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .card {
+      background: var(--panel); border: 1px solid rgba(51,39,31,.18); border-radius: 24px;
+      padding: 18px; box-shadow: 0 8px 22px rgba(51,39,31,.09);
+    }
+    .card-label { color: var(--muted); font-size: 12px; font-weight: 700; margin-bottom: 8px; }
+    .card-value { font-family: "Fraunces", Georgia, serif; font-size: clamp(1.6rem, 2.4vw, 2.35rem); line-height: 1; font-variant-numeric: tabular-nums; }
+    .accent-value { color: var(--terracotta); }
+    .good-value { color: var(--good); }
+
+    table { width: 100%; border-collapse: separate; border-spacing: 0 8px; font-variant-numeric: tabular-nums; }
+    thead th { text-align: left; color: var(--muted); font-size: 12px; padding: 0 12px 4px; }
+    tbody tr { background: rgba(255,255,255,.22); }
+    tbody td { padding: 14px 12px; border-top: 1px solid rgba(51,39,31,.12); border-bottom: 1px solid rgba(51,39,31,.12); }
+    tbody td:first-child { border-left: 1px solid rgba(51,39,31,.12); border-radius: 18px 0 0 18px; }
+    tbody td:last-child { border-right: 1px solid rgba(51,39,31,.12); border-radius: 0 18px 18px 0; }
+    .badge { display: inline-block; padding: 5px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: .02em; }
+    .badge.PROFITABLE, .badge.SOLD { background: rgba(96,108,56,.18); color: var(--good); }
+    .badge.BORDERLINE, .badge.LISTED { background: rgba(192,142,58,.22); color: var(--warn); }
+    .badge.OVERPRICED, .badge.UNKNOWN, .badge.NO_LOTS { background: rgba(51,39,31,.10); color: var(--muted); }
+    .badge.BOUGHT { background: rgba(198,107,61,.18); color: var(--terracotta); }
+
     .logs {
-      background: #090c10;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 14px;
-      height: 320px;
-      overflow-y: auto;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 13px;
+      height: 330px; overflow-y: auto; padding: 16px; border-radius: 22px;
+      background: #2F281F; color: #EADCC6; font-family: "SFMono-Regular", Consolas, monospace; font-size: 12px;
     }
-    .log-row { margin-bottom: 6px; }
-    .log-SUCCESS { color: var(--green); }
-    .log-ERROR { color: var(--red); }
-    .log-INFO { color: var(--muted); }
-    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .log-row { margin-bottom: 7px; padding-bottom: 7px; border-bottom: 1px solid rgba(232,220,199,.08); }
+    .log-SUCCESS { color: #A9C08B; }
+    .log-ERROR { color: #E6A08B; }
+    .log-INFO { color: #CDBDA5; }
+
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    label { display: block; color: var(--muted); font-size: 12px; font-weight: 700; margin-bottom: 6px; }
     input, select {
-      width: 100%;
-      padding: 8px 10px;
-      background: #0d1117;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      color: var(--text);
-      font-size: 14px;
+      width: 100%; color: var(--ink); background: rgba(255,255,255,.28);
+      border: 1px solid rgba(51,39,31,.25); border-radius: 16px;
+      padding: 11px 12px; font-size: 14px; font-family: "Epilogue", system-ui, sans-serif;
     }
+    input::placeholder { color: rgba(111,95,80,.72); }
+
+    .action-card {
+      display: grid; grid-template-columns: minmax(0,1fr) 260px; gap: 18px;
+      padding: 18px; margin-bottom: 14px;
+      border-radius: 26px; border: 1px solid rgba(198,107,61,.42);
+      background: #EBDDC3;
+      position: relative; overflow: hidden;
+    }
+    .action-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: var(--terracotta); }
+    .action-title { font-family: "Fraunces", Georgia, serif; font-size: 24px; line-height: 1.05; margin: 6px 0 8px; }
+    .empty { color: var(--muted); padding: 26px 8px; text-align: center; }
+    .note { font-size: 13px; color: var(--muted); line-height: 1.65; }
+    .split { display: grid; grid-template-columns: 1.2fr .8fr; gap: 14px; }
+
+    @media (max-width: 980px) {
+      .shell { padding: 18px; }
+      .masthead, .workspace, .split { grid-template-columns: 1fr; }
+      .rail { position: static; }
+      .nav-btn { grid-template-columns: 34px 1fr auto; }
+      .sheet { padding: 16px; border-radius: 24px; }
+      .action-card { grid-template-columns: 1fr; }
+      .ledger-head { grid-template-columns: 1fr; }
+      tbody, thead, tr, td, th { display: block; }
+      thead { display: none; }
+      tbody tr { margin-bottom: 12px; border-radius: 18px; overflow: hidden; }
+      tbody td { display: flex; justify-content: space-between; gap: 16px; border: 0; border-radius: 0 !important; }
+      tbody td::before { content: attr(data-label); color: var(--muted); font-weight: 700; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">STALZONE AUCTION BOT · RU</div>
-    <div id="bot-status-pill" class="status-pill">ОСТАНОВЛЕН</div>
-  </header>
+  <div class="shell">
+    <header class="masthead">
+      <div>
+        <div class="eyebrow">Регион RU · аукцион STALZONE</div>
+        <h1>Ручной флиппер аукциона</h1>
+        <p class="lede">Считает честную цену, подсвечивает выгодные лоты и готовит сделку. Покупку, выставление и продажу ты подтверждаешь сам — без кликов в игре и без обхода защиты.</p>
+      </div>
+      <aside class="mast-panel" aria-label="Состояние бота">
+        <small>Состояние</small>
+        <div id="bot-status-pill" class="status-pill">Остановлен</div>
+        <p class="note" style="margin-top: 12px; color:#D9C7AC;">Бот ничего не покупает и не выставляет без твоего подтверждения.</p>
+      </aside>
+    </header>
 
-  <nav>
-    <button class="active" onclick="switchTab('dashboard', this)">Дашборд</button>
-    <button onclick="switchTab('watchlist', this)">Сканер и Watchlist</button>
-    <button onclick="switchTab('manual', this)">Ручной флиппер <span id="nav-actions" style="opacity:.75"></span></button>
-    <button onclick="switchTab('portfolio', this)">Портфель</button>
-    <button onclick="switchTab('settings', this)">Настройки</button>
-  </nav>
+    <div class="workspace">
+      <nav class="rail" aria-label="Разделы">
+        <div class="rail-title">Порядок работы</div>
+        <button class="nav-btn active" onclick="switchTab('dashboard', this)"><span class="step-num">01</span><span>Дашборд</span><span></span></button>
+        <button class="nav-btn" onclick="switchTab('watchlist', this)"><span class="step-num">02</span><span>Сканер</span><span></span></button>
+        <button class="nav-btn" onclick="switchTab('manual', this)"><span class="step-num">03</span><span>Решение</span><span id="nav-actions" class="nav-badge" hidden>0</span></button>
+        <button class="nav-btn" onclick="switchTab('portfolio', this)"><span class="step-num">04</span><span>Портфель</span><span></span></button>
+        <button class="nav-btn" onclick="switchTab('settings', this)"><span class="step-num">05</span><span>Настройки</span><span></span></button>
+      </nav>
 
-  <main>
-    <!-- ДАШБОРД -->
-    <section id="tab-dashboard" class="tab active">
-      <div class="actions">
-        <button id="toggle-btn" class="btn btn-green" onclick="toggleBot()">▶ Запустить бота</button>
-        <button class="btn btn-primary" onclick="scanNow()">🔍 Сканировать сейчас</button>
-      </div>
-      <div class="grid">
-        <div class="card">
-          <div class="card-label">Бюджет</div>
-          <div id="kpi-budget" class="card-value">0 ₽</div>
-        </div>
-        <div class="card">
-          <div class="card-label">Предметов в Watchlist</div>
-          <div id="kpi-watchlist" class="card-value">0</div>
-        </div>
-        <div class="card">
-          <div class="card-label">Выгодных лотов</div>
-          <div id="kpi-profitable" class="card-value" style="color: var(--green)">0</div>
-        </div>
-        <div class="card">
-          <div class="card-label">Сделок в портфеле</div>
-          <div id="kpi-portfolio" class="card-value">0</div>
-        </div>
-        <div class="card">
-          <div class="card-label">Ожидают решения</div>
-          <div id="kpi-actions" class="card-value" style="color: var(--accent)">0</div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-label" style="margin-bottom: 10px;">Живой лог событий</div>
-        <div id="logs-box" class="logs"></div>
-      </div>
-    </section>
-
-    <!-- WATCHLIST -->
-    <section id="tab-watchlist" class="tab">
-      <div class="actions">
-        <button id="scan-api-btn" class="btn btn-primary" onclick="scanNow(this)">🔄 Обновить все предметы из API</button>
-      </div>
-      <div class="card" style="margin-bottom: 20px;">
-        <div class="card-label" style="margin-bottom: 12px;">Добавить предмет</div>
-        <div class="form-row">
-          <div><label>Item ID (из базы EXBO)</label><input id="w-id" placeholder="например 96mj0" /></div>
-          <div><label>Название</label><input id="w-name" placeholder="ПП-91 «Кедр»" /></div>
-          <div><label>Целевая маржа (%)</label><input id="w-margin" type="number" value="12" /></div>
-          <div><label>Макс. лимит покупки (₽)</label><input id="w-limit" type="number" value="3000000" /></div>
-        </div>
-        <button class="btn btn-primary" onclick="addWatchlist()">+ Добавить в Watchlist</button>
-      </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Предмет</th>
-            <th>Мин. лот</th>
-            <th>Честная цена</th>
-            <th>Макс. покупка</th>
-            <th>Профит (после 5%)</th>
-            <th>ROI</th>
-            <th>Ликвидность</th>
-            <th>Статус</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody id="watchlist-body"></tbody>
-      </table>
-    </section>
-
-    <!-- РУЧНОЙ ФЛИППЕР -->
-    <section id="tab-manual" class="tab">
-      <div class="card" style="margin-bottom: 20px;">
-        <div class="card-label" style="margin-bottom: 8px;">Как это работает</div>
-        <div style="font-size:13px;color:var(--muted);line-height:1.7;">
-          Бот только находит выгодные лоты и готовит предложение. Покупка и выставление выполняются человеком в игре — никаких кликов, драйверов или обхода античита.<br>
-          «Подтвердить» = ты сам совершил действие, бот фиксирует результат и готовит следующий шаг.
-        </div>
-      </div>
-      <div class="grid">
-        <div class="card"><div class="card-label">В товаре</div><div id="kpi-committed" class="card-value">0 ₽</div></div>
-        <div class="card"><div class="card-label">Реализованный профит</div><div id="kpi-realized" class="card-value" style="color:var(--green)">0 ₽</div></div>
-        <div class="card"><div class="card-label">Открытых позиций</div><div id="kpi-open" class="card-value">0</div></div>
-      </div>
-      <div class="card">
-        <div class="card-label" style="margin-bottom: 12px;">Ожидают твоего решения</div>
-        <div id="actions-list"></div>
-      </div>
-    </section>
-
-    <!-- ПОРТФЕЛЬ -->
-    <section id="tab-portfolio" class="tab">
-      <table>
-        <thead>
-          <tr>
-            <th>Дата</th>
-            <th>Предмет</th>
-            <th>Кол-во</th>
-            <th>Цена покупки</th>
-            <th>Цель / продажа</th>
-            <th>Профит</th>
-            <th>Статус</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody id="portfolio-body"></tbody>
-      </table>
-    </section>
-
-    <!-- НАСТРОЙКИ -->
-    <section id="tab-settings" class="tab">
-      <div class="card">
-        <div class="card-label" style="margin-bottom: 12px;">Stalzone API (EXBO OAuth 2.0)</div>
-        <div class="form-row">
-          <div>
-            <label>Режим API</label>
-            <select id="s-demo">
-              <option value="true">Демо API (dapi.stalzone.com) — публичные токены</option>
-              <option value="false">Production API (eapi.stalzone.com)</option>
-            </select>
+      <main class="sheet">
+        <!-- ДАШБОРД -->
+        <section id="tab-dashboard" class="tab active">
+          <div class="ledger-head">
+            <div><div class="card-label">Обзор</div><h2>Что требует внимания сейчас</h2></div>
+            <div class="actions" style="margin:0">
+              <button id="toggle-btn" class="btn btn-green" onclick="toggleBot()">Запустить бота</button>
+              <button class="btn btn-primary" onclick="scanNow()">Сканировать сейчас</button>
+            </div>
           </div>
-          <div>
-            <label>Регион</label>
-            <select id="s-region">
-              <option value="RU">RU — Россия</option>
-              <option value="EU">EU — Европа</option>
-              <option value="NA">NA — Северная Америка</option>
-              <option value="SEA">SEA — Юго-Восточная Азия</option>
-              <option value="NEA">NEA — Северо-Восточная Азия</option>
-            </select>
+          <div class="grid">
+            <div class="card"><div class="card-label">Бюджет</div><div id="kpi-budget" class="card-value">0 ₽</div></div>
+            <div class="card"><div class="card-label">Предметов в сканере</div><div id="kpi-watchlist" class="card-value">0</div></div>
+            <div class="card"><div class="card-label">Выгодных лотов</div><div id="kpi-profitable" class="card-value good-value">0</div></div>
+            <div class="card"><div class="card-label">Сделок в портфеле</div><div id="kpi-portfolio" class="card-value">0</div></div>
+            <div class="card"><div class="card-label">Ожидают решения</div><div id="kpi-actions" class="card-value accent-value">0</div></div>
           </div>
-          <div>
-            <label>Режим торговли</label>
-            <select id="s-dry">
-              <option value="true">Ручной режим (подтверждение человеком)</option>
-              <option value="false">Ручной режим + сигналы (всё равно без исполнения в игре)</option>
-            </select>
+          <div class="card">
+            <div class="card-label">Журнал событий</div>
+            <div id="logs-box" class="logs" aria-live="polite"></div>
           </div>
-        </div>
-        <div class="form-row">
-          <div><label>App Access Token (Bearer, для аукциона)</label><input id="s-token" type="password" placeholder="Пусто = публичный демо-токен" /></div>
-          <div><label>User Access Token (для персонажей и т.д.)</label><input id="s-usertoken" type="password" placeholder="Пусто = публичный демо-токен" /></div>
-        </div>
-        <div class="form-row">
-          <div><label>Client-Id (альтернатива токену)</label><input id="s-clientid" type="text" placeholder="Пусто = демо Client-Id: 1" /></div>
-          <div><label>Client-Secret</label><input id="s-clientsecret" type="password" placeholder="Пусто = демо-секрет" /></div>
-        </div>
-        <div class="form-row">
-          <div><label>Общий бюджет (₽)</label><input id="s-budget" type="number" /></div>
-          <div><label>Макс. % на одну сделку</label><input id="s-dealpct" type="number" /></div>
-          <div><label>Интервал сканирования (сек)</label><input id="s-interval" type="number" /></div>
-          <div><label>Undercut при выставлении (%)</label><input id="s-undercut" type="number" step="0.1" value="1.0" /></div>
-        </div>
-        <div class="actions">
-          <button class="btn btn-primary" onclick="saveSettings()">💾 Сохранить настройки</button>
-          <button class="btn" onclick="testConnection(this)">🔌 Проверить соединение с API</button>
-        </div>
-        <div id="conn-result" style="font-size:13px;color:var(--muted);margin-top:8px;"></div>
-      </div>
-      <div class="card" style="margin-top:16px;">
-        <div class="card-label" style="margin-bottom: 8px;">Как получить доступ к Production API</div>
-        <div style="font-size:13px;color:var(--muted);line-height:1.6;">
-          1. Зарегистрируйте приложение на <span style="color:var(--text)">eapi.stalzone.com/registration.html</span> и дождитесь одобрения.<br>
-          2. Получите <strong>App Token</strong> (client_credentials) или <strong>User Token</strong> (authorization_code) через <span style="color:var(--text)">exbo.net/oauth</span>.<br>
-          3. Вставьте токен (или Client-Id + Client-Secret) выше и переключите режим на Production.<br>
-          4. Демо-режим работает из коробки на публичных токенах EXBO — регистрация не нужна.
-        </div>
-      </div>
-    </section>
-  </main>
+        </section>
+
+        <!-- WATCHLIST -->
+        <section id="tab-watchlist" class="tab">
+          <div class="ledger-head">
+            <div><div class="card-label">Сканер</div><h2>Предметы и цена входа</h2></div>
+            <button id="scan-api-btn" class="btn btn-primary" onclick="scanNow(this)">Обновить из API</button>
+          </div>
+          <div class="card" style="margin-bottom: 18px;">
+            <div class="card-label">Добавить предмет</div>
+            <div class="form-row">
+              <div><label for="w-id">Item ID</label><input id="w-id" placeholder="Например: 96mj0" autocomplete="off" /></div>
+              <div><label for="w-name">Название</label><input id="w-name" placeholder="ПП-91 «Кедр»" autocomplete="off" /></div>
+              <div><label for="w-margin">Целевая маржа, %</label><input id="w-margin" type="number" value="12" min="0" step="0.5" /></div>
+              <div><label for="w-limit">Макс. лимит покупки, ₽</label><input id="w-limit" type="number" value="3000000" min="0" step="10000" /></div>
+            </div>
+            <button class="btn btn-primary" onclick="addWatchlist()">Добавить предмет</button>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Предмет</th><th>Мин. лот</th><th>Честная цена</th><th>Макс. покупка</th><th>Профит после комиссии</th><th>ROI</th><th>Ликвидность</th><th>Статус</th><th></th></tr></thead>
+              <tbody id="watchlist-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- РУЧНОЙ ФЛИППЕР -->
+        <section id="tab-manual" class="tab">
+          <div class="ledger-head">
+            <div><div class="card-label">Решение</div><h2>Подтверди следующий шаг</h2></div>
+            <p class="note" style="max-width:360px">Нажми «Подтвердить» только после того, как сам совершил действие в игре.</p>
+          </div>
+          <div class="grid">
+            <div class="card"><div class="card-label">Вложено в товар</div><div id="kpi-committed" class="card-value">0 ₽</div></div>
+            <div class="card"><div class="card-label">Реализованный профит</div><div id="kpi-realized" class="card-value good-value">0 ₽</div></div>
+            <div class="card"><div class="card-label">Открытых позиций</div><div id="kpi-open" class="card-value">0</div></div>
+          </div>
+          <div class="card">
+            <div class="card-label">Ожидают твоего решения</div>
+            <div id="actions-list"></div>
+          </div>
+        </section>
+
+        <!-- ПОРТФЕЛЬ -->
+        <section id="tab-portfolio" class="tab">
+          <div class="ledger-head">
+            <div><div class="card-label">Портфель</div><h2>Позиции и результат</h2></div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Дата</th><th>Предмет</th><th>Кол-во</th><th>Цена покупки</th><th>Цель / продажа</th><th>Профит</th><th>Статус</th><th></th></tr></thead>
+              <tbody id="portfolio-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- НАСТРОЙКИ -->
+        <section id="tab-settings" class="tab">
+          <div class="ledger-head">
+            <div><div class="card-label">Настройки</div><h2>API и лимиты</h2></div>
+            <button class="btn btn-primary" onclick="saveSettings()">Сохранить настройки</button>
+          </div>
+          <div class="split">
+            <div class="card">
+              <div class="card-label">Stalzone API</div>
+              <div class="form-row">
+                <div><label for="s-demo">Режим API</label><select id="s-demo"><option value="true">Демо API — публичные токены</option><option value="false">Production API</option></select></div>
+                <div><label for="s-region">Регион</label><select id="s-region"><option value="RU">RU — Россия</option><option value="EU">EU — Европа</option><option value="NA">NA — Северная Америка</option><option value="SEA">SEA — Юго-Восточная Азия</option><option value="NEA">NEA — Северо-Восточная Азия</option></select></div>
+                <div><label for="s-dry">Режим работы</label><select id="s-dry"><option value="true">Ручной — подтверждение человеком</option><option value="false">Ручной — только сигналы</option></select></div>
+              </div>
+              <div class="form-row">
+                <div><label for="s-token">App Access Token</label><input id="s-token" type="password" placeholder="Пусто — публичный демо-токен" autocomplete="off" /></div>
+                <div><label for="s-usertoken">User Access Token</label><input id="s-usertoken" type="password" placeholder="Для эндпоинтов с разрешением пользователя" autocomplete="off" /></div>
+              </div>
+              <div class="form-row">
+                <div><label for="s-clientid">Client-Id</label><input id="s-clientid" type="text" placeholder="Пусто — демо Client-Id: 1" autocomplete="off" /></div>
+                <div><label for="s-clientsecret">Client-Secret</label><input id="s-clientsecret" type="password" placeholder="Пусто — демо-секрет" autocomplete="off" /></div>
+              </div>
+              <button class="btn btn-ghost" onclick="testConnection(this)">Проверить соединение</button>
+              <div id="conn-result" class="note" style="margin-top:12px" aria-live="polite"></div>
+            </div>
+            <div class="card">
+              <div class="card-label">Лимиты сделки</div>
+              <div class="form-row" style="grid-template-columns:1fr">
+                <div><label for="s-budget">Общий бюджет, ₽</label><input id="s-budget" type="number" min="0" step="100000" /></div>
+                <div><label for="s-dealpct">Максимум на одну сделку, %</label><input id="s-dealpct" type="number" min="1" max="100" /></div>
+                <div><label for="s-interval">Интервал сканирования, сек</label><input id="s-interval" type="number" min="5" /></div>
+                <div><label for="s-undercut">Undercut при выставлении, %</label><input id="s-undercut" type="number" min="0" step="0.1" value="1.0" /></div>
+              </div>
+              <p class="note">Production-доступ выдаёт EXBO после одобрения приложения. Демо-режим работает на публичных токенах без регистрации.</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
 
   <script>
     const fmt = (n) => Number(n || 0).toLocaleString('ru-RU') + ' ₽';
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
     function switchTab(name, btn) {
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-      document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
       document.getElementById('tab-' + name).classList.add('active');
       btn.classList.add('active');
     }
@@ -324,11 +390,11 @@
 
       const running = s.bot_running === 'true';
       const pill = document.getElementById('bot-status-pill');
-      pill.textContent = running ? 'РАБОТАЕТ' : 'ОСТАНОВЛЕН';
+      pill.textContent = running ? 'Работает' : 'Остановлен';
       pill.className = 'status-pill' + (running ? ' running' : '');
 
       const tbtn = document.getElementById('toggle-btn');
-      tbtn.textContent = running ? '⏸ Остановить бота' : '▶ Запустить бота';
+      tbtn.textContent = running ? 'Остановить бота' : 'Запустить бота';
       tbtn.className = 'btn ' + (running ? 'btn-red' : 'btn-green');
 
       document.getElementById('kpi-budget').textContent = fmt(s.total_budget);
@@ -336,50 +402,52 @@
       document.getElementById('kpi-profitable').textContent = data.watchlist.filter(i => i.status === 'PROFITABLE').length;
       document.getElementById('kpi-portfolio').textContent = data.portfolio.length;
       document.getElementById('kpi-actions').textContent = (data.actions || []).length;
-      document.getElementById('nav-actions').textContent = (data.actions || []).length ? `(${data.actions.length})` : '';
+      const navActions = document.getElementById('nav-actions');
+      navActions.hidden = !(data.actions || []).length;
+      navActions.textContent = (data.actions || []).length;
       document.getElementById('kpi-committed').textContent = fmt((data.portfolio_totals || {}).committed);
       document.getElementById('kpi-realized').textContent = fmt((data.portfolio_totals || {}).realized_profit);
       document.getElementById('kpi-open').textContent = (data.portfolio_totals || {}).open_positions || 0;
       renderActions(data.actions || []);
 
       document.getElementById('logs-box').innerHTML = data.logs.map(l =>
-        `<div class="log-row log-${l.level}">[${l.created_at}] ${l.message}</div>`
+        `<div class="log-row log-${esc(l.level)}">[${esc(l.created_at)}] ${esc(l.message)}</div>`
       ).join('');
 
       document.getElementById('watchlist-body').innerHTML = data.watchlist.map(w => {
-        const profitColor = w.expected_profit > 0 ? 'var(--green)' : 'var(--muted)';
+        const profitColor = w.expected_profit > 0 ? 'var(--good)' : 'var(--muted)';
         return `
         <tr>
-          <td><strong>${w.name}</strong> <span style="color:var(--muted)">(${w.item_id})</span></td>
-          <td>${fmt(w.min_lot_price)} <span style="color:var(--muted);font-size:12px">(${w.active_lots_count || 0} лот.)</span></td>
-          <td>${fmt(w.fair_price)}</td>
-          <td>${fmt(w.max_buy_price)}</td>
-          <td style="color:${profitColor};font-weight:600">${w.expected_profit > 0 ? '+' : ''}${fmt(w.expected_profit)}</td>
-          <td style="color:${profitColor};font-weight:600">${w.roi_pct || 0}%</td>
-          <td>${w.sales_per_day} / день</td>
-          <td><span class="badge ${w.status}">${w.status}</span></td>
-          <td><button class="btn" onclick="delWatchlist('${w.item_id}')">✕</button></td>
-        </tr>
-      `}).join('');
+          <td data-label="Предмет"><strong>${esc(w.name)}</strong><br><span class="muted">${esc(w.item_id)}</span></td>
+          <td data-label="Мин. лот">${fmt(w.min_lot_price)}<br><span class="muted">${w.active_lots_count || 0} лот.</span></td>
+          <td data-label="Честная цена">${fmt(w.fair_price)}</td>
+          <td data-label="Макс. покупка">${fmt(w.max_buy_price)}</td>
+          <td data-label="Профит" style="color:${profitColor};font-weight:800">${w.expected_profit > 0 ? '+' : ''}${fmt(w.expected_profit)}</td>
+          <td data-label="ROI" style="color:${profitColor};font-weight:800">${w.roi_pct || 0}%</td>
+          <td data-label="Ликвидность">${esc(w.sales_per_day)} / день</td>
+          <td data-label="Статус"><span class="badge ${esc(w.status)}">${esc(w.status)}</span></td>
+          <td data-label=""><button class="btn btn-ghost" onclick="delWatchlist('${esc(w.item_id)}')">Удалить</button></td>
+        </tr>`;
+      }).join('');
 
       document.getElementById('portfolio-body').innerHTML = data.portfolio.map(p => {
         const profit = Number(p.profit || 0);
-        const profitColor = profit > 0 ? 'var(--green)' : (profit < 0 ? 'var(--red)' : 'var(--muted)');
+        const profitColor = profit > 0 ? 'var(--good)' : (profit < 0 ? 'var(--bad)' : 'var(--muted)');
         let actionsHtml = '';
-        if (p.status === 'BOUGHT') actionsHtml = `<button class="btn" onclick="markListed(${p.id})">Выставил</button>`;
-        else if (p.status === 'LISTED') actionsHtml = `<button class="btn" onclick="markSold(${p.id})">Продал</button>`;
+        if (p.status === 'BOUGHT') actionsHtml = `<button class="btn" onclick="markListed(${p.id})">Отметить как выставленный</button>`;
+        else if (p.status === 'LISTED') actionsHtml = `<button class="btn" onclick="markSold(${p.id})">Отметить как проданный</button>`;
         return `
         <tr>
-          <td>${p.created_at}</td>
-          <td>${p.item_name}</td>
-          <td>${p.amount || 1}</td>
-          <td>${fmt(p.buy_price)}</td>
-          <td>${fmt(p.target_sell_price)}</td>
-          <td style="color:${profitColor};font-weight:600">${profit >= 0 ? '+' : ''}${fmt(profit)}</td>
-          <td><span class="badge ${p.status === 'SOLD' ? 'PROFITABLE' : 'BORDERLINE'}">${p.status}</span></td>
-          <td>${actionsHtml}</td>
-        </tr>
-      `}).join('');
+          <td data-label="Дата">${esc(p.created_at)}</td>
+          <td data-label="Предмет">${esc(p.item_name)}</td>
+          <td data-label="Кол-во">${p.amount || 1}</td>
+          <td data-label="Цена покупки">${fmt(p.buy_price)}</td>
+          <td data-label="Цель / продажа">${fmt(p.target_sell_price)}</td>
+          <td data-label="Профит" style="color:${profitColor};font-weight:800">${profit >= 0 ? '+' : ''}${fmt(profit)}</td>
+          <td data-label="Статус"><span class="badge ${esc(p.status)}">${esc(p.status)}</span></td>
+          <td data-label="">${actionsHtml}</td>
+        </tr>`;
+      }).join('');
 
       if (!document.activeElement || document.activeElement.tagName !== 'INPUT') {
         document.getElementById('s-token').value = s.api_token || '';
@@ -396,26 +464,18 @@
       }
     }
 
-    async function toggleBot() {
-      await fetch('/api/bot/toggle', { method: 'POST' });
-      loadState();
-    }
+    async function toggleBot() { await fetch('/api/bot/toggle', { method: 'POST' }); loadState(); }
 
     async function scanNow(btn) {
       const orig = btn ? btn.textContent : '';
-      if (btn) { btn.disabled = true; btn.textContent = '⏳ Запрос в API...'; }
-      try {
-        await fetch('/api/scan-now', { method: 'POST' });
-        await loadState();
-      } finally {
-        if (btn) { btn.disabled = false; btn.textContent = orig; }
-      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Запрос к API…'; }
+      try { await fetch('/api/scan-now', { method: 'POST' }); await loadState(); }
+      finally { if (btn) { btn.disabled = false; btn.textContent = orig; } }
     }
 
     async function addWatchlist() {
       await fetch('/api/watchlist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           item_id: document.getElementById('w-id').value,
           name: document.getElementById('w-name').value,
@@ -428,15 +488,11 @@
       loadState();
     }
 
-    async function delWatchlist(id) {
-      await fetch('/api/watchlist/' + id, { method: 'DELETE' });
-      loadState();
-    }
+    async function delWatchlist(id) { await fetch('/api/watchlist/' + id, { method: 'DELETE' }); loadState(); }
 
     async function saveSettings() {
       await fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           api_token: document.getElementById('s-token').value,
           user_token: document.getElementById('s-usertoken').value,
@@ -456,49 +512,42 @@
 
     async function testConnection(btn) {
       const orig = btn ? btn.textContent : '';
-      if (btn) { btn.disabled = true; btn.textContent = '⏳ Проверка...'; }
+      if (btn) { btn.disabled = true; btn.textContent = 'Проверяю…'; }
       const box = document.getElementById('conn-result');
       try {
         const res = await fetch('/api/test-connection');
         const data = await res.json();
-        const ok = data.ok;
-        box.innerHTML = ok
-          ? `✅ <span style="color:var(--green)">Соединение установлено</span> · ${data.base_url} · регион ${data.region} · Регионов: ${data.regions_count} · Rate-limit: ${JSON.stringify(data.rate_limit || {})}`
-          : `⚠️ <span style="color:var(--yellow)">API недоступен</span> · ${data.base_url} · Источник: ${data.source} · Ошибка: ${data.error || '—'}. Проверьте интернет и токены.`;
+        box.textContent = data.ok
+          ? `Соединение установлено · ${data.base_url} · регион ${data.region} · регионов: ${data.regions_count} · rate-limit: ${JSON.stringify(data.rate_limit || {})}`
+          : `API недоступен · ${data.base_url} · источник: ${data.source} · ошибка: ${data.error || '—'}`;
       } catch (e) {
         box.textContent = 'Ошибка проверки: ' + e.message;
-      } finally {
-        if (btn) { btn.disabled = false; btn.textContent = orig; }
-      }
+      } finally { if (btn) { btn.disabled = false; btn.textContent = orig; } }
     }
 
     function renderActions(actions) {
       const box = document.getElementById('actions-list');
-      if (!actions.length) {
-        box.innerHTML = '<div style="color:var(--muted);padding:12px 0;">Нет ожидающих действий. Нажми «Сканировать сейчас».</div>';
-        return;
-      }
+      if (!actions.length) { box.innerHTML = '<div class="empty">Нет ожидающих действий. Запусти сканирование.</div>'; return; }
       box.innerHTML = actions.map(a => {
         const total = Number(a.buy_price || 0) * Number(a.amount || 1);
-        const typeLabel = a.action_type === 'BUY' ? 'Покупка' : 'Выставление';
-        const priceLabel = a.action_type === 'BUY' ? 'Цена покупки (за шт.)' : 'Цена выставления (за шт.)';
+        const isBuy = a.action_type === 'BUY';
+        const typeLabel = isBuy ? 'Покупка' : 'Выставление';
+        const priceLabel = isBuy ? 'Цена покупки за шт.' : 'Цена выставления за шт.';
         const profit = Number(a.expected_profit || 0);
         return `
-        <div class="card" style="margin-bottom: 12px; border-color: rgba(245,158,11,0.45);">
-          <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
-            <div>
-              <div class="card-label">${typeLabel} · ${a.item_id}</div>
-              <div style="font-size:18px;font-weight:700;margin:6px 0;">${a.item_name} <span style="color:var(--muted);font-size:13px">x${a.amount}</span></div>
-              <div style="color:var(--muted);font-size:13px;max-width:720px;">${a.reason || ''}</div>
-              <div style="margin-top:8px;font-size:13px;">Итого: <strong>${fmt(total)}</strong> · Профит: <strong style="color:var(--green)">${profit >= 0 ? '+' : ''}${fmt(profit)}</strong> · ROI ${a.roi_pct}%</div>
-            </div>
-            <div style="min-width:240px;">
-              <label>${priceLabel}</label>
-              <input id="action-price-${a.id}" type="number" value="${a.action_type === 'BUY' ? a.buy_price : a.target_sell_price}" />
-              <div class="actions" style="margin: 10px 0 0 0;">
-                <button class="btn btn-green" onclick="confirmAction(${a.id})">✅ Подтвердить</button>
-                <button class="btn btn-red" onclick="skipAction(${a.id})">✕ Пропустить</button>
-              </div>
+        <div class="action-card">
+          <div>
+            <div class="card-label">${typeLabel} · ${esc(a.item_id)}</div>
+            <div class="action-title">${esc(a.item_name)} <span class="muted" style="font-size:15px">×${a.amount}</span></div>
+            <p class="note">${esc(a.reason || '')}</p>
+            <p class="note" style="margin-top:10px">Итого: <strong>${fmt(total)}</strong> · Профит: <strong class="good-value">${profit >= 0 ? '+' : ''}${fmt(profit)}</strong> · ROI ${esc(a.roi_pct)}%</p>
+          </div>
+          <div>
+            <label for="action-price-${a.id}">${priceLabel}</label>
+            <input id="action-price-${a.id}" type="number" min="1" value="${isBuy ? a.buy_price : a.target_sell_price}" />
+            <div class="actions" style="margin:12px 0 0">
+              <button class="btn btn-green" onclick="confirmAction(${a.id})">Подтвердить</button>
+              <button class="btn btn-red" onclick="skipAction(${a.id})">Пропустить</button>
             </div>
           </div>
         </div>`;
@@ -516,10 +565,7 @@
       loadState();
     }
 
-    async function skipAction(id) {
-      await fetch('/api/actions/' + id + '/skip', { method: 'POST' });
-      loadState();
-    }
+    async function skipAction(id) { await fetch('/api/actions/' + id + '/skip', { method: 'POST' }); loadState(); }
 
     async function markListed(id) {
       const raw = prompt('Цена выставления за шт.:');

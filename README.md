@@ -12,6 +12,10 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 Открыть: http://localhost:8000
 
+## Интерфейс
+
+UI собран по anchor **Organic** из репозитория `Ilm-Alan/frontend-design`: земляная палитра (sand/oat/moss/terracotta), Fraunces + Epilogue, скруглённые карточки, тонкая grain-текстура и «ledger rail» с шагами 01–05. Экран не имитирует телеметрию и не показывает выдуманные данные; числа берутся только из `/api/state`. Иконки — inline SVG/текст, без emoji-глифов как иконок.
+
 ## Stalzone API
 
 По умолчанию используется **демо-режим** (`https://dapi.stalzone.com`) с публичными
