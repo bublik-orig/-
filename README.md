@@ -1,7 +1,7 @@
 # STALZONE Auction Bot — RU (Слой А)
 
 Аналитика рынка аукциона STALZONE (STALCRAFT) и сигналы на покупку.
-Веб-интерфейс на FastAPI, база — SQLite. Слой Б (исполнение в клиенте) — следующим этапом.
+Веб-интерфейс на FastAPI, база — SQLite. Ручной «Слой Б» (подтверждение сделок человеком) уже встроен; автоматизация игрового клиента в проект не входит.
 
 ## Быстрый старт
 
@@ -15,6 +15,10 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ## Интерфейс
 
 UI собран по anchor **Organic** из репозитория `Ilm-Alan/frontend-design`: земляная палитра (sand/oat/moss/terracotta), Fraunces + Epilogue, скруглённые карточки, тонкая grain-текстура и «ledger rail» с шагами 01–05. Экран не имитирует телеметрию и не показывает выдуманные данные; числа берутся только из `/api/state`. Иконки — inline SVG/текст, без emoji-глифов как иконок.
+
+## Security and EULA
+
+See [`docs/security-boundary.md`](docs/security-boundary.md). The app is read-only analytics plus human-in-the-loop flip accounting. It does not automate the game client, send input, read process memory, inject code, or bypass input protection. `python3 -m unittest discover -s tests` checks that forbidden input-automation patterns are not present in `app/`.
 
 ## Stalzone API
 
