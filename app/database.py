@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from app.config import DB_PATH, DEFAULT_REGION, DEFAULT_WATCHLIST
+from app.config import AUCTION_FEE, DB_PATH, DEFAULT_REGION, DEFAULT_WATCHLIST
 
 
 @contextmanager
@@ -103,6 +103,40 @@ def init_db():
         """)
         cur.execute("CREATE INDEX IF NOT EXISTS idx_active_lots_item ON active_lots(item_id, recorded_at)")
 
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS flip_actions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                action_key TEXT UNIQUE NOT NULL,
+                action_type TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING',
+                item_id TEXT NOT NULL,
+                item_name TEXT NOT NULL,
+                amount INTEGER NOT NULL DEFAULT 1,
+                buy_price INTEGER NOT NULL DEFAULT 0,
+                target_sell_price INTEGER NOT NULL DEFAULT 0,
+                fair_price INTEGER NOT NULL DEFAULT 0,
+                expected_profit INTEGER NOT NULL DEFAULT 0,
+                roi_pct REAL NOT NULL DEFAULT 0.0,
+                reason TEXT,
+                source TEXT NOT NULL DEFAULT 'scan',
+                portfolio_id INTEGER,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                resolved_at TEXT
+            )
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_flip_actions_status ON flip_actions(status, action_type)")
+        for col, col_type in [
+            ("amount", "INTEGER NOT NULL DEFAULT 1"),
+            ("listed_at", "TEXT"),
+            ("sold_at", "TEXT"),
+            ("updated_at", "TEXT"),
+        ]:
+            try:
+                cur.execute(f"ALTER TABLE portfolio ADD COLUMN {col} {col_type}")
+            except sqlite3.OperationalError:
+                pass
+
         defaults = {
             "region": DEFAULT_REGION,
             "api_token": "",
@@ -115,6 +149,7 @@ def init_db():
             "bot_running": "false",
             "dry_run": "true",
             "scan_interval_sec": "30",
+            "list_undercut_pct": "1.0",
         }
         for k, v in defaults.items():
             cur.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
@@ -205,16 +240,17 @@ def update_watchlist_analysis(
         )
 
 
-def add_portfolio_entry(item_id: str, item_name: str, buy_price: int, target_sell_price: int):
+def add_portfolio_entry(item_id: str, item_name: str, buy_price: int, target_sell_price: int, amount: int = 1):
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with get_conn() as conn:
-        conn.execute(
+        cur = conn.execute(
             """
-            INSERT INTO portfolio (item_id, item_name, buy_price, target_sell_price, status, created_at)
-            VALUES (?, ?, ?, ?, 'BOUGHT', ?)
+            INSERT INTO portfolio (item_id, item_name, buy_price, target_sell_price, status, created_at, amount, updated_at)
+            VALUES (?, ?, ?, ?, 'BOUGHT', ?, ?, ?)
             """,
-            (item_id, item_name, buy_price, target_sell_price, now),
+            (item_id, item_name, int(buy_price), int(target_sell_price), now, max(1, int(amount)), now),
         )
+        return int(cur.lastrowid)
 
 
 def save_price_history(item_id: str, region: str, prices: List[int], amount: int = 1):
@@ -233,6 +269,134 @@ def save_price_history(item_id: str, region: str, prices: List[int], amount: int
             "(SELECT id FROM price_history WHERE item_id = ? ORDER BY id DESC LIMIT 5000)",
             (item_id, item_id),
         )
+
+
+def get_portfolio_totals() -> Dict[str, Any]:
+    """Сумма вложенных средств и нереализованный профит."""
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT
+                COALESCE(SUM(CASE WHEN status IN ('BOUGHT', 'LISTED') THEN buy_price * amount ELSE 0 END), 0) AS committed,
+                COALESCE(SUM(CASE WHEN status = 'SOLD' THEN profit ELSE 0 END), 0) AS realized_profit,
+                COALESCE(SUM(CASE WHEN status IN ('BOUGHT', 'LISTED') THEN 1 ELSE 0 END), 0) AS open_positions
+            FROM portfolio
+            """
+        ).fetchone()
+        return dict(row)
+
+
+def add_flip_action(
+    action_type: str,
+    action_key: str,
+    item_id: str,
+    item_name: str,
+    amount: int,
+    buy_price: int,
+    target_sell_price: int,
+    fair_price: int,
+    expected_profit: int,
+    roi_pct: float,
+    reason: str,
+    source: str = "scan",
+    portfolio_id: Optional[int] = None,
+) -> Dict[str, Any]:
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with get_conn() as conn:
+        cur = conn.execute(
+            """
+            INSERT OR IGNORE INTO flip_actions (
+                action_key, action_type, status, item_id, item_name, amount, buy_price,
+                target_sell_price, fair_price, expected_profit, roi_pct, reason, source,
+                portfolio_id, created_at, updated_at
+            ) VALUES (?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (action_key, action_type, item_id, item_name, max(1, int(amount)), int(buy_price), int(target_sell_price),
+             int(fair_price), int(expected_profit), float(roi_pct), reason, source, portfolio_id, now, now),
+        )
+        created = cur.rowcount > 0
+        row = conn.execute("SELECT * FROM flip_actions WHERE action_key = ?", (action_key,)).fetchone()
+        result = dict(row)
+        result["created"] = created
+        return result
+
+
+def get_flip_actions(status: Optional[str] = "PENDING", limit: int = 200) -> List[Dict[str, Any]]:
+    with get_conn() as conn:
+        if status and status.upper() != "ALL":
+            rows = conn.execute(
+                "SELECT * FROM flip_actions WHERE status = ? ORDER BY id DESC LIMIT ?",
+                (status.upper(), limit),
+            ).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM flip_actions ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_flip_action(action_id: int) -> Optional[Dict[str, Any]]:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM flip_actions WHERE id = ?", (action_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def resolve_flip_action(action_id: int, status: str, portfolio_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with get_conn() as conn:
+        conn.execute(
+            """
+            UPDATE flip_actions
+            SET status = ?, portfolio_id = COALESCE(?, portfolio_id), updated_at = ?, resolved_at = ?
+            WHERE id = ?
+            """,
+            (status.upper(), portfolio_id, now, now, action_id),
+        )
+        row = conn.execute("SELECT * FROM flip_actions WHERE id = ?", (action_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def get_portfolio_entry(portfolio_id: int) -> Optional[Dict[str, Any]]:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM portfolio WHERE id = ?", (portfolio_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def update_portfolio_status(
+    portfolio_id: int,
+    status: str,
+    listed_price: Optional[int] = None,
+    sold_price: Optional[int] = None,
+) -> Optional[Dict[str, Any]]:
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM portfolio WHERE id = ?", (portfolio_id,)).fetchone()
+        if not row:
+            return None
+        amount = int(row["amount"] or 1)
+        buy_price = int(row["buy_price"])
+        profit = row["profit"]
+        sold_at = row["sold_at"]
+        listed_at = row["listed_at"]
+        target_sell_price = row["target_sell_price"]
+        stored_sold_price = row["sold_price"] if "sold_price" in row.keys() else None
+        if status.upper() == "LISTED":
+            listed_at = now
+            if listed_price is not None:
+                target_sell_price = int(listed_price)
+        elif status.upper() == "SOLD":
+            sold_at = now
+            if sold_price is not None:
+                stored_sold_price = int(sold_price)
+                profit = int(stored_sold_price * amount * (1 - AUCTION_FEE)) - buy_price * amount
+        conn.execute(
+            """
+            UPDATE portfolio
+            SET status = ?, target_sell_price = ?, sold_price = ?, profit = ?, listed_at = ?, sold_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (status.upper(), target_sell_price, stored_sold_price, profit, listed_at, sold_at, now, portfolio_id),
+        )
+        row = conn.execute("SELECT * FROM portfolio WHERE id = ?", (portfolio_id,)).fetchone()
+        return dict(row) if row else None
 
 
 def get_price_history(item_id: str, limit: int = 200) -> List[Dict[str, Any]]:

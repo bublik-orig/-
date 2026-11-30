@@ -133,6 +133,7 @@
   <nav>
     <button class="active" onclick="switchTab('dashboard', this)">Дашборд</button>
     <button onclick="switchTab('watchlist', this)">Сканер и Watchlist</button>
+    <button onclick="switchTab('manual', this)">Ручной флиппер <span id="nav-actions" style="opacity:.75"></span></button>
     <button onclick="switchTab('portfolio', this)">Портфель</button>
     <button onclick="switchTab('settings', this)">Настройки</button>
   </nav>
@@ -160,6 +161,10 @@
         <div class="card">
           <div class="card-label">Сделок в портфеле</div>
           <div id="kpi-portfolio" class="card-value">0</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Ожидают решения</div>
+          <div id="kpi-actions" class="card-value" style="color: var(--accent)">0</div>
         </div>
       </div>
       <div class="card">
@@ -201,6 +206,26 @@
       </table>
     </section>
 
+    <!-- РУЧНОЙ ФЛИППЕР -->
+    <section id="tab-manual" class="tab">
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="card-label" style="margin-bottom: 8px;">Как это работает</div>
+        <div style="font-size:13px;color:var(--muted);line-height:1.7;">
+          Бот только находит выгодные лоты и готовит предложение. Покупка и выставление выполняются человеком в игре — никаких кликов, драйверов или обхода античита.<br>
+          «Подтвердить» = ты сам совершил действие, бот фиксирует результат и готовит следующий шаг.
+        </div>
+      </div>
+      <div class="grid">
+        <div class="card"><div class="card-label">В товаре</div><div id="kpi-committed" class="card-value">0 ₽</div></div>
+        <div class="card"><div class="card-label">Реализованный профит</div><div id="kpi-realized" class="card-value" style="color:var(--green)">0 ₽</div></div>
+        <div class="card"><div class="card-label">Открытых позиций</div><div id="kpi-open" class="card-value">0</div></div>
+      </div>
+      <div class="card">
+        <div class="card-label" style="margin-bottom: 12px;">Ожидают твоего решения</div>
+        <div id="actions-list"></div>
+      </div>
+    </section>
+
     <!-- ПОРТФЕЛЬ -->
     <section id="tab-portfolio" class="tab">
       <table>
@@ -208,9 +233,12 @@
           <tr>
             <th>Дата</th>
             <th>Предмет</th>
+            <th>Кол-во</th>
             <th>Цена покупки</th>
-            <th>Цель продажи</th>
+            <th>Цель / продажа</th>
+            <th>Профит</th>
             <th>Статус</th>
+            <th></th>
           </tr>
         </thead>
         <tbody id="portfolio-body"></tbody>
@@ -242,8 +270,8 @@
           <div>
             <label>Режим торговли</label>
             <select id="s-dry">
-              <option value="true">Dry-Run (только сигналы и расчёт)</option>
-              <option value="false">Авто-покупка (требует Слой Б)</option>
+              <option value="true">Ручной режим (подтверждение человеком)</option>
+              <option value="false">Ручной режим + сигналы (всё равно без исполнения в игре)</option>
             </select>
           </div>
         </div>
@@ -259,6 +287,7 @@
           <div><label>Общий бюджет (₽)</label><input id="s-budget" type="number" /></div>
           <div><label>Макс. % на одну сделку</label><input id="s-dealpct" type="number" /></div>
           <div><label>Интервал сканирования (сек)</label><input id="s-interval" type="number" /></div>
+          <div><label>Undercut при выставлении (%)</label><input id="s-undercut" type="number" step="0.1" value="1.0" /></div>
         </div>
         <div class="actions">
           <button class="btn btn-primary" onclick="saveSettings()">💾 Сохранить настройки</button>
@@ -306,6 +335,12 @@
       document.getElementById('kpi-watchlist').textContent = data.watchlist.length;
       document.getElementById('kpi-profitable').textContent = data.watchlist.filter(i => i.status === 'PROFITABLE').length;
       document.getElementById('kpi-portfolio').textContent = data.portfolio.length;
+      document.getElementById('kpi-actions').textContent = (data.actions || []).length;
+      document.getElementById('nav-actions').textContent = (data.actions || []).length ? `(${data.actions.length})` : '';
+      document.getElementById('kpi-committed').textContent = fmt((data.portfolio_totals || {}).committed);
+      document.getElementById('kpi-realized').textContent = fmt((data.portfolio_totals || {}).realized_profit);
+      document.getElementById('kpi-open').textContent = (data.portfolio_totals || {}).open_positions || 0;
+      renderActions(data.actions || []);
 
       document.getElementById('logs-box').innerHTML = data.logs.map(l =>
         `<div class="log-row log-${l.level}">[${l.created_at}] ${l.message}</div>`
@@ -327,15 +362,24 @@
         </tr>
       `}).join('');
 
-      document.getElementById('portfolio-body').innerHTML = data.portfolio.map(p => `
+      document.getElementById('portfolio-body').innerHTML = data.portfolio.map(p => {
+        const profit = Number(p.profit || 0);
+        const profitColor = profit > 0 ? 'var(--green)' : (profit < 0 ? 'var(--red)' : 'var(--muted)');
+        let actionsHtml = '';
+        if (p.status === 'BOUGHT') actionsHtml = `<button class="btn" onclick="markListed(${p.id})">Выставил</button>`;
+        else if (p.status === 'LISTED') actionsHtml = `<button class="btn" onclick="markSold(${p.id})">Продал</button>`;
+        return `
         <tr>
           <td>${p.created_at}</td>
           <td>${p.item_name}</td>
+          <td>${p.amount || 1}</td>
           <td>${fmt(p.buy_price)}</td>
           <td>${fmt(p.target_sell_price)}</td>
-          <td><span class="badge PROFITABLE">${p.status}</span></td>
+          <td style="color:${profitColor};font-weight:600">${profit >= 0 ? '+' : ''}${fmt(profit)}</td>
+          <td><span class="badge ${p.status === 'SOLD' ? 'PROFITABLE' : 'BORDERLINE'}">${p.status}</span></td>
+          <td>${actionsHtml}</td>
         </tr>
-      `).join('');
+      `}).join('');
 
       if (!document.activeElement || document.activeElement.tagName !== 'INPUT') {
         document.getElementById('s-token').value = s.api_token || '';
@@ -348,6 +392,7 @@
         document.getElementById('s-budget').value = s.total_budget || 10000000;
         document.getElementById('s-dealpct').value = s.max_deal_pct || 30;
         document.getElementById('s-interval').value = s.scan_interval_sec || 30;
+        document.getElementById('s-undercut').value = s.list_undercut_pct || 1.0;
       }
     }
 
@@ -402,7 +447,8 @@
           dry_run: document.getElementById('s-dry').value === 'true',
           total_budget: Number(document.getElementById('s-budget').value),
           max_deal_pct: Number(document.getElementById('s-dealpct').value),
-          scan_interval_sec: Number(document.getElementById('s-interval').value)
+          scan_interval_sec: Number(document.getElementById('s-interval').value),
+          list_undercut_pct: Number(document.getElementById('s-undercut').value)
         })
       });
       loadState();
@@ -424,6 +470,69 @@
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = orig; }
       }
+    }
+
+    function renderActions(actions) {
+      const box = document.getElementById('actions-list');
+      if (!actions.length) {
+        box.innerHTML = '<div style="color:var(--muted);padding:12px 0;">Нет ожидающих действий. Нажми «Сканировать сейчас».</div>';
+        return;
+      }
+      box.innerHTML = actions.map(a => {
+        const total = Number(a.buy_price || 0) * Number(a.amount || 1);
+        const typeLabel = a.action_type === 'BUY' ? 'Покупка' : 'Выставление';
+        const priceLabel = a.action_type === 'BUY' ? 'Цена покупки (за шт.)' : 'Цена выставления (за шт.)';
+        const profit = Number(a.expected_profit || 0);
+        return `
+        <div class="card" style="margin-bottom: 12px; border-color: rgba(245,158,11,0.45);">
+          <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
+            <div>
+              <div class="card-label">${typeLabel} · ${a.item_id}</div>
+              <div style="font-size:18px;font-weight:700;margin:6px 0;">${a.item_name} <span style="color:var(--muted);font-size:13px">x${a.amount}</span></div>
+              <div style="color:var(--muted);font-size:13px;max-width:720px;">${a.reason || ''}</div>
+              <div style="margin-top:8px;font-size:13px;">Итого: <strong>${fmt(total)}</strong> · Профит: <strong style="color:var(--green)">${profit >= 0 ? '+' : ''}${fmt(profit)}</strong> · ROI ${a.roi_pct}%</div>
+            </div>
+            <div style="min-width:240px;">
+              <label>${priceLabel}</label>
+              <input id="action-price-${a.id}" type="number" value="${a.action_type === 'BUY' ? a.buy_price : a.target_sell_price}" />
+              <div class="actions" style="margin: 10px 0 0 0;">
+                <button class="btn btn-green" onclick="confirmAction(${a.id})">✅ Подтвердить</button>
+                <button class="btn btn-red" onclick="skipAction(${a.id})">✕ Пропустить</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    async function confirmAction(id) {
+      const input = document.getElementById('action-price-' + id);
+      const price = input ? Number(input.value) : undefined;
+      const res = await fetch('/api/actions/' + id + '/confirm', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({actual_price: price})
+      });
+      const data = await res.json();
+      if (!data.ok) alert(data.error || 'Не удалось подтвердить');
+      loadState();
+    }
+
+    async function skipAction(id) {
+      await fetch('/api/actions/' + id + '/skip', { method: 'POST' });
+      loadState();
+    }
+
+    async function markListed(id) {
+      const raw = prompt('Цена выставления за шт.:');
+      if (!raw) return;
+      await fetch('/api/portfolio/' + id + '/mark-listed', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({price: Number(raw)}) });
+      loadState();
+    }
+
+    async function markSold(id) {
+      const raw = prompt('Цена продажи за шт.:');
+      if (!raw) return;
+      await fetch('/api/portfolio/' + id + '/mark-sold', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({price: Number(raw)}) });
+      loadState();
     }
 
     loadState();

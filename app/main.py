@@ -19,23 +19,50 @@ from app.config import (
     ENV_USE_DEMO,
 )
 from app.database import (
+    add_flip_action,
     add_log,
     add_portfolio_entry,
     add_watchlist_item,
     delete_watchlist_item,
+    get_flip_action,
+    get_flip_actions,
     get_logs,
     get_portfolio,
+    get_portfolio_totals,
     get_settings,
     get_watchlist,
     init_db,
+    resolve_flip_action,
     save_active_lots,
     save_price_history,
+    update_portfolio_status,
     update_setting,
     update_watchlist_analysis,
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 STATIC_DIR.mkdir(exist_ok=True)
+
+
+def pick_cheapest_unit_lot(lots):
+    """Возвращает (lot, unit_price) с минимальной ценой за единицу."""
+    best = None
+    for lot in lots or []:
+        amount = int(lot.get("amount") or 1)
+        buyout = lot.get("buyoutPrice") or lot.get("startPrice") or 0
+        if amount > 0 and buyout and buyout > 0:
+            unit = int(buyout / amount)
+            if best is None or unit < best[1]:
+                best = (lot, unit)
+    return best
+
+
+def make_buy_action_key(item_id: str, lot, unit_price: int) -> str:
+    amount = int(lot.get("amount") or 1)
+    buyout = int(lot.get("buyoutPrice") or lot.get("startPrice") or 0)
+    start_time = lot.get("startTime") or ""
+    end_time = lot.get("endTime") or ""
+    return f"BUY:{item_id}:{amount}:{buyout}:{unit_price}:{start_time}:{end_time}"
 
 
 def build_client(settings: dict) -> StalcraftAPIClient:
@@ -63,7 +90,6 @@ async def run_scan_cycle():
     client = build_client(settings)
     region = client.region
     watchlist = get_watchlist()
-    dry_run = settings.get("dry_run", "true") == "true"
     total_budget = int(settings.get("total_budget", "10000000"))
     max_deal_pct = int(settings.get("max_deal_pct", "30"))
     max_deal_budget = int(total_budget * (max_deal_pct / 100.0))
@@ -110,18 +136,35 @@ async def run_scan_cycle():
             save_active_lots(item_id, region, lots)
 
         if result["status"] == "PROFITABLE":
-            mode_tag = "[DRY-RUN]" if dry_run else "[AUTO-BUY]"
-            add_log(
-                "SUCCESS",
-                f"{mode_tag} Выгодный лот: {item['name']} ({item_id}) за {result['min_lot_price']:,} ₽ | "
-                f"Рынок: {result['fair_price']:,} ₽ | Профит: +{result['expected_profit']:,} ₽ ({result['roi_pct']}%)",
-            )
-            add_portfolio_entry(
+            # Ничего не покупаем сами: готовим предложение для ручного решения.
+            chosen = pick_cheapest_unit_lot(lots)
+            lot = chosen[0] if chosen else {}
+            amount = int(lot.get("amount") or 1)
+            buyout = int(lot.get("buyoutPrice") or lot.get("startPrice") or result["min_lot_price"])
+            unit_price = int(buyout / amount) if amount else result["min_lot_price"]
+            undercut = float(settings.get("list_undercut_pct", "1.0") or 1.0) / 100.0
+            target_sell = max(1, int(result["fair_price"] * (1.0 - undercut)))
+            action_key = make_buy_action_key(item_id, lot, unit_price)
+            action = add_flip_action(
+                action_type="BUY",
+                action_key=action_key,
                 item_id=item_id,
                 item_name=item["name"],
-                buy_price=result["min_lot_price"],
-                target_sell_price=int(result["fair_price"] * 0.99),
+                amount=amount,
+                buy_price=unit_price,
+                target_sell_price=target_sell,
+                fair_price=result["fair_price"],
+                expected_profit=result["expected_profit"] * amount,
+                roi_pct=result["roi_pct"],
+                reason=f"Минимальный лот {buyout:,} ₽ за {amount} шт. Ниже порога покупки {result['max_buy_price']:,} ₽",
+                source="scan",
             )
+            if action.get("created"):
+                add_log(
+                    "SUCCESS",
+                    f"[MANUAL] Предложение к ручной покупке: {item['name']} ({item_id}) за {unit_price:,} ₽/шт | "
+                    f"Профит: +{result['expected_profit'] * amount:,} ₽ ({result['roi_pct']}%). Подтверди во вкладке «Ручной флиппер».",
+                )
 
     await client.close()
 
@@ -158,6 +201,14 @@ class WatchlistCreate(BaseModel):
     max_buy_limit: int = 5000000
 
 
+class ActionConfirm(BaseModel):
+    actual_price: Optional[int] = None
+
+
+class PortfolioPriceUpdate(BaseModel):
+    price: int
+
+
 class SettingsUpdate(BaseModel):
     region: Optional[str] = None
     api_token: Optional[str] = None
@@ -169,6 +220,7 @@ class SettingsUpdate(BaseModel):
     max_deal_pct: Optional[int] = None
     dry_run: Optional[bool] = None
     scan_interval_sec: Optional[int] = None
+    list_undercut_pct: Optional[float] = None
 
 
 @app.get("/")
@@ -188,6 +240,8 @@ async def get_state():
         "settings": safe_settings,
         "watchlist": get_watchlist(),
         "portfolio": get_portfolio(),
+        "actions": get_flip_actions("PENDING", 100),
+        "portfolio_totals": get_portfolio_totals(),
         "logs": get_logs(50),
     }
 
@@ -247,6 +301,96 @@ async def remove_watchlist_item(item_id: str):
     delete_watchlist_item(item_id)
     add_log("INFO", f"Удалён предмет из Watchlist: {item_id}")
     return {"ok": True}
+
+
+@app.get("/api/actions")
+async def list_actions(status: str = "PENDING"):
+    return {"actions": get_flip_actions(status, 200)}
+
+
+@app.post("/api/actions/{action_id}/confirm")
+async def confirm_action(action_id: int, payload: ActionConfirm):
+    action = get_flip_action(action_id)
+    if not action:
+        return {"ok": False, "error": "Действие не найдено"}
+    if action["status"] != "PENDING":
+        return {"ok": False, "error": f"Действие уже обработано ({action['status']})"}
+
+    settings = get_settings()
+    region = settings.get("region", "RU").upper()
+    undercut = float(settings.get("list_undercut_pct", "1.0") or 1.0) / 100.0
+
+    if action["action_type"] == "BUY":
+        buy_price = int(payload.actual_price or action["buy_price"])
+        amount = int(action["amount"] or 1)
+        total_cost = buy_price * amount
+        total_budget = int(settings.get("total_budget", "10000000"))
+        committed = get_portfolio_totals().get("committed", 0)
+        remaining = max(0, total_budget - int(committed))
+        if total_cost > remaining:
+            return {"ok": False, "error": f"Недостаточно свободного бюджета: нужно {total_cost:,} ₽, доступно {remaining:,} ₽"}
+        target_sell = action["target_sell_price"] or max(1, int(action["fair_price"] * (1.0 - undercut)))
+        portfolio_id = add_portfolio_entry(action["item_id"], action["item_name"], buy_price, target_sell, amount)
+        resolve_flip_action(action_id, "CONFIRMED", portfolio_id)
+        add_log("SUCCESS", f"[MANUAL BUY] Подтверждена покупка: {action['item_name']} x{amount} за {buy_price:,} ₽/шт")
+        # Сразу готовим рекомендацию по выставлению после подтверждения покупки
+        list_key = f"LIST:PORTFOLIO:{portfolio_id}"
+        add_flip_action(
+            action_type="LIST",
+            action_key=list_key,
+            item_id=action["item_id"],
+            item_name=action["item_name"],
+            amount=amount,
+            buy_price=buy_price,
+            target_sell_price=target_sell,
+            fair_price=action["fair_price"],
+            expected_profit=int(target_sell * amount * 0.95) - buy_price * amount,
+            roi_pct=round(((int(target_sell * amount * 0.95) - buy_price * amount) / max(1, buy_price * amount)) * 100.0, 1),
+            reason=f"После покупки выставить по {target_sell:,} ₽/шт (undercut {undercut * 100:.1f}% от честной цены)",
+            source="portfolio",
+            portfolio_id=portfolio_id,
+        )
+        return {"ok": True, "portfolio_id": portfolio_id}
+
+    if action["action_type"] == "LIST":
+        portfolio_id = action.get("portfolio_id")
+        if not portfolio_id:
+            return {"ok": False, "error": "Не привязано к позиции портфеля"}
+        listed_price = int(payload.actual_price or action["target_sell_price"])
+        update_portfolio_status(int(portfolio_id), "LISTED", listed_price=listed_price)
+        resolve_flip_action(action_id, "CONFIRMED", int(portfolio_id))
+        add_log("INFO", f"[MANUAL LIST] Подтверждено выставление: {action['item_name']} за {listed_price:,} ₽/шт")
+        return {"ok": True, "portfolio_id": int(portfolio_id)}
+
+    return {"ok": False, "error": "Неизвестный тип действия"}
+
+
+@app.post("/api/actions/{action_id}/skip")
+async def skip_action(action_id: int):
+    action = get_flip_action(action_id)
+    if not action:
+        return {"ok": False, "error": "Действие не найдено"}
+    resolve_flip_action(action_id, "SKIPPED")
+    add_log("INFO", f"Пропущено действие: {action['action_type']} {action['item_name']} ({action['item_id']})")
+    return {"ok": True}
+
+
+@app.post("/api/portfolio/{portfolio_id}/mark-listed")
+async def mark_portfolio_listed(portfolio_id: int, payload: PortfolioPriceUpdate):
+    updated = update_portfolio_status(portfolio_id, "LISTED", listed_price=payload.price)
+    if not updated:
+        return {"ok": False, "error": "Позиция не найдена"}
+    add_log("INFO", f"Позиция #{portfolio_id} отмечена как выставленная за {payload.price:,} ₽")
+    return {"ok": True, "portfolio": updated}
+
+
+@app.post("/api/portfolio/{portfolio_id}/mark-sold")
+async def mark_portfolio_sold(portfolio_id: int, payload: PortfolioPriceUpdate):
+    updated = update_portfolio_status(portfolio_id, "SOLD", sold_price=payload.price)
+    if not updated:
+        return {"ok": False, "error": "Позиция не найдена"}
+    add_log("SUCCESS", f"Позиция #{portfolio_id} продана за {payload.price:,} ₽ | Профит: {updated.get('profit', 0):,} ₽")
+    return {"ok": True, "portfolio": updated}
 
 
 @app.post("/api/settings")
