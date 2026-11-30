@@ -14,7 +14,7 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 ## Интерфейс
 
-UI собран по anchor **Organic** из репозитория `Ilm-Alan/frontend-design`: земляная палитра (sand/oat/moss/terracotta), Fraunces + Epilogue, скруглённые карточки, тонкая grain-текстура и «ledger rail» с шагами 01–05. Экран не имитирует телеметрию и не показывает выдуманные данные; числа берутся только из `/api/state`. Иконки — inline SVG/текст, без emoji-глифов как иконок.
+UI собран по anchor **Industrial** из репозитория `Ilm-Alan/frontend-design`: pitch black, IBM Plex Mono/ui-monospace, один сигнальный цвет `#FFB800`, плоские панели, 1px-линии и горизонтальные вкладки. Экран не имитирует телеметрию и не показывает выдуманные данные; числа берутся только из `/api/state`.
 
 ## Security and EULA
 
